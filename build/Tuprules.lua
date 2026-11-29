@@ -53,7 +53,7 @@ if CPPSTD == nil or CPPSTD == "" then
 end
 
 local PLATFORM_GROUPS = {
-  ["posix"] = {"linux", "windows"}
+  ["posix"] = {"linux", "windows", "macos"}
 }
 
 local CPP_EXT = flatten(CPP_EXT)
@@ -104,6 +104,13 @@ end
 ----------------------------------------------------------------------------
 -- Tools
 
+-- Defaults, overridden by platforms below where necessary
+-- Static libraries can refer to each other in any order, so ask the linker
+-- to rescan the group of them until all references are resolved
+LINK_GROUP_START = "-Wl,--start-group"
+LINK_GROUP_END = "-Wl,--end-group"
+PKG_CONFIG = "pkg-config"
+
 if PLATFORM == "linux" then
   COMPILER = "clang++"
   ARCHIVER = "ar"
@@ -149,6 +156,36 @@ elseif PLATFORM == "web" then
   PLATFORM_EXE_EXT = ".js"
   PLATFORM_EXE_EXTRA_OUTPUTS = ".wasm"
   PACKAGEDIR = "WEB"
+elseif PLATFORM == "macos" then
+  COMPILER = "clang++"
+  ARCHIVER = "ar"
+  QTRCC = "rcc"
+  LINKER = COMPILER
+  PLATFORM_CFLAGS = "-DPLATFORM_MACOS"
+  PLATFORM_LFLAGS = ""
+  -- External libraries come from Homebrew (or similar) prefixes, which may
+  -- be 'keg-only' and so not on the default paths - see init.sh
+  local pkg_config_path = {}
+  for prefix in (tup.getconfig("MACOS_PREFIXES") or ""):gmatch("%S+") do
+    PLATFORM_CFLAGS = PLATFORM_CFLAGS .. " -isystem " .. prefix .. "/include"
+    PLATFORM_LFLAGS = PLATFORM_LFLAGS .. " -L" .. prefix .. "/lib"
+    table.insert(pkg_config_path, prefix .. "/lib/pkgconfig")
+  end
+  if #pkg_config_path > 0 then
+    PKG_CONFIG = "PKG_CONFIG_PATH=" .. table.concat(pkg_config_path, ":")
+                 .. " pkg-config"
+  end
+  PLATFORM_LIB_PREFIX = "lib"
+  PLATFORM_LIB_EXT = ".a"
+  -- Loadable modules resolve symbols from the executable that loads them
+  PLATFORM_SHARED_FLAGS = "-undefined dynamic_lookup"
+  PLATFORM_SHARED_EXT = ".so"
+  PLATFORM_EXE_FLAGS = ""
+  PLATFORM_EXE_EXT = ""
+  -- Apple's linker rescans static libraries itself, and rejects groups
+  LINK_GROUP_START = ""
+  LINK_GROUP_END = ""
+  PACKAGEDIR = ""
 else
   error("Unhandled platform: '" .. PLATFORM .. "'")
 end
@@ -331,8 +368,8 @@ for index, dep in ipairs(full_deps) do
     if string.sub(dep, 5, 8) == "pkg-" then
       -- get info from pkg-config
       local pkg = string.sub(dep, 9)
-      ext_includes += "`pkg-config --cflags-only-I " .. pkg .. "`"
-      ext_shared_libs += "`pkg-config --libs " .. pkg .. "`"
+      ext_includes += "`" .. PKG_CONFIG .. " --cflags-only-I " .. pkg .. "`"
+      ext_shared_libs += "`" .. PKG_CONFIG .. " --libs " .. pkg .. "`"
     else
       -- external, so just link libs
       ext_shared_libs += "-l" .. string.sub(dep, 5)
@@ -426,9 +463,9 @@ function link_shared_lib(name, objects, dep_static_libs, dep_shared_libs,
   tup.definerule{
     inputs = inputs,
     command = "^ LINK %o^ " .. LINKER .. " " .. LFLAGS .. " " ..
-              " -Wl,--start-group " ..
+              " " .. LINK_GROUP_START .. " " ..
               " %f " ..
-              " -Wl,--end-group" ..
+              " " .. LINK_GROUP_END ..
               " " ..  table.concat(ext_shared_libs, " ") ..
               opts .. " -o %o",
     outputs = {output}
@@ -454,9 +491,9 @@ function link_shared_lib_from_source(name, sources,
               " " .. LFLAGS .. " " ..
               table.concat(dep_includes, " ") .. " " ..
               table.concat(ext_includes, " ") ..
-              " -Wl,--start-group " ..
+              " " .. LINK_GROUP_START .. " " ..
               " %f " ..
-              " -Wl,--end-group" ..
+              " " .. LINK_GROUP_END ..
               " " ..  table.concat(ext_shared_libs, " ") .. " " ..
               opts .. " -o %o",
     outputs = {output}
@@ -483,9 +520,9 @@ function link_executable(name, objects, dep_static_libs, dep_shared_libs,
   tup.definerule{
     inputs = inputs,
     command = "^ LINK %o^ " .. LINKER .. " " .. LFLAGS ..
-              " -Wl,--start-group " ..
+              " " .. LINK_GROUP_START .. " " ..
               " %f " ..
-              " -Wl,--end-group " ..
+              " " .. LINK_GROUP_END .. " " ..
               table.concat(ext_shared_libs, " ") ..
               opts .. " -o %o",
     outputs = outputs
@@ -636,6 +673,9 @@ elseif PLATFORM == "windows" then
   package = package_windows
 elseif PLATFORM == "web" then
   package = package_web
+else
+  -- No packaging (e.g. macOS, which is for development only)
+  package = function() end
 end
 
 --==========================================================================

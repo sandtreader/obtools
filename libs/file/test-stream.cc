@@ -48,6 +48,9 @@ class BufferedMultiStreamTest: public StreamTest
 
 TEST_F(StreamTest, TestWriteBuffered)
 {
+#if defined(_LIBCPP_VERSION)
+  GTEST_SKIP() << "Tests libstdc++ filebuf buffering - libc++ differs";
+#endif
   const string test_file(test_dir + "/write-buffered");
   const char data[] = "write-buffered";
 
@@ -199,6 +202,9 @@ TEST_F(MultiStreamTest, TestTellpReturnsAmountWritten)
 
 TEST_F(BufferedMultiStreamTest, TestWriteBuffers)
 {
+#if defined(_LIBCPP_VERSION)
+  GTEST_SKIP() << "Tests libstdc++ filebuf buffering - libc++ differs";
+#endif
   const auto num_files = 8;
   const auto buffer_size = 6;
   const auto data = string{"some-text-as-a-test"};

@@ -72,7 +72,12 @@ public:
 TEST(AlarmTest, TestAlarm)
 {
   const Time::Duration resolution(0.02);
+#if defined(PLATFORM_MACOS)
+  // macOS coalesces timers, so sleeps can overrun by several ms
+  const Time::Duration max_expected_drift(2 * resolution.seconds());
+#else
   const Time::Duration max_expected_drift(1.1 * resolution.seconds());
+#endif
   Observer observer;
   Alarm::Clock clock(resolution);
   Time::Stamp alarm_time = Time::Stamp::now();

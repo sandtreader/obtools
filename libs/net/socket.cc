@@ -21,9 +21,19 @@ typedef int socklen_t;
 typedef const char *sockopt_t;
 #else
 #include <unistd.h>
+#include <fcntl.h>
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
 #include <net/if.h>
+#if defined(PLATFORM_MACOS)
+#include <vector>
+#include <ifaddrs.h>
+#include <sys/sysctl.h>
+#include <net/if_dl.h>
+#include <net/if_types.h>
+#include <net/route.h>
+#include <netinet/if_ether.h>
+#endif
 #define SOCKCLOSE close
 #define SOCKIOCTL ioctl
 #define SOCKERRNO errno
@@ -42,6 +52,21 @@ const auto SOCK_CLOEXEC = 0;
 #endif
 
 namespace ObTools { namespace Net {
+
+//--------------------------------------------------------------------------
+// Create a socket with close-on-exec set
+static auto create_socket(int domain, int type, int protocol)
+{
+#if defined(PLATFORM_MACOS)
+  // No SOCK_CLOEXEC on macOS, so set it afterwards - not atomic against a
+  // concurrent fork/exec, but the best we can do
+  auto fd = socket(domain, type, protocol);
+  if (fd >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC);
+  return fd;
+#else
+  return socket(domain, type|SOCK_CLOEXEC, protocol);
+#endif
+}
 
 //==========================================================================
 // Abstract Socket
@@ -330,7 +355,50 @@ EndPoint Socket::remote() const
 // Returns empty string if it can't find it
 string Socket::get_mac(IPAddress ip, const string& device_name) const
 {
-#if defined(PLATFORM_WINDOWS) || defined(PLATFORM_MACOS)
+#if defined(PLATFORM_MACOS)
+  // No SIOCGARP on macOS - read the ARP entries from the routing table.
+  // Note recent macOS (27) only gives these to its own entitled tools, so
+  // this may find nothing
+  int mib[6] = { CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_LLINFO };
+  size_t len = 0;
+  if (sysctl(mib, 6, nullptr, &len, nullptr, 0) < 0 || !len) return "";
+  vector<char> buf(len);
+  if (sysctl(mib, 6, buf.data(), &len, nullptr, 0) < 0) return "";
+
+  for (size_t pos = 0; pos + sizeof(struct rt_msghdr) <= len; )
+  {
+    auto rtm = reinterpret_cast<struct rt_msghdr *>(&buf[pos]);
+    if (!rtm->rtm_msglen) break;
+    pos += rtm->rtm_msglen;
+
+    // Message is followed by the IP address, then the link address - each
+    // padded to a 4-byte boundary
+    auto sin = reinterpret_cast<struct sockaddr_inarp *>(rtm + 1);
+    if (sin->sin_addr.s_addr != ip.nbo()) continue;
+    size_t sin_len = sin->sin_len ? 1 + ((sin->sin_len - 1) | 3) : 4;
+    auto sdl = reinterpret_cast<struct sockaddr_dl *>(
+                 reinterpret_cast<char *>(sin) + sin_len);
+
+    // Ignore incomplete entries
+    if (sdl->sdl_family != AF_LINK || sdl->sdl_alen != 6) continue;
+
+    if (!device_name.empty())
+    {
+      char ifname[IF_NAMESIZE];
+      if (!if_indextoname(sdl->sdl_index, ifname) || device_name != ifname)
+        continue;
+    }
+
+    // Create upper-case hex string
+    char mac[18];
+    unsigned char *p = reinterpret_cast<unsigned char *>(LLADDR(sdl));
+    snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
+             p[0], p[1], p[2], p[3], p[4], p[5]);
+    return mac;
+  }
+
+  return "";
+#elif defined(PLATFORM_WINDOWS)
   (void)device_name;
 
   IP_ADAPTER_INFO adapter_info[16];
@@ -420,7 +488,34 @@ set<string> Socket::get_host_macs() const
 {
   set<string> macs;
 
-#if defined(PLATFORM_WINDOWS) || defined(PLATFORM_MACOS)
+#if defined(PLATFORM_MACOS)
+  // No SIOCGIFHWADDR on macOS - read the interfaces' link-layer addresses
+  struct ifaddrs *ifs;
+  if (getifaddrs(&ifs)) return macs;
+
+  for (struct ifaddrs *ifa = ifs; ifa; ifa = ifa->ifa_next)
+  {
+    if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_LINK) continue;
+    auto sdl = reinterpret_cast<struct sockaddr_dl *>(ifa->ifa_addr);
+    if (sdl->sdl_type != IFT_ETHER || sdl->sdl_alen != 6) continue;
+
+    // Recent macOS (27) hides the real addresses from ordinary processes,
+    // giving this placeholder for every interface - which isn't a MAC of
+    // this host, so mustn't be reported as one
+    static const unsigned char hidden[6] = { 0x02, 0, 0, 0, 0, 0 };
+    if (!memcmp(LLADDR(sdl), hidden, sizeof(hidden))) continue;
+
+    // Create upper-case hex string
+    char mac[18];
+    unsigned char *p = reinterpret_cast<unsigned char *>(LLADDR(sdl));
+    snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
+             p[0], p[1], p[2], p[3], p[4], p[5]);
+    macs.insert(mac);
+  }
+
+  freeifaddrs(ifs);
+  return macs;
+#elif defined(PLATFORM_WINDOWS)
   assert(false); // get_host_macs not implemented
   return macs;
 #else
@@ -486,7 +581,7 @@ ostream& operator<<(ostream& s, const SocketError& e)
 // Constructor - allocates socket
 TCPSocket::TCPSocket()
 {
-  fd = socket(PF_INET, SOCK_STREAM|SOCK_CLOEXEC, 0);
+  fd = create_socket(PF_INET, SOCK_STREAM, 0);
 }
 
 //--------------------------------------------------------------------------
@@ -963,14 +1058,14 @@ ssize_t PacketSocket::sendmsg(struct iovec *gathers, int ngathers, int flags,
 // Constructor - allocates socket
 UDPSocket::UDPSocket()
 {
-  fd = socket(PF_INET, SOCK_DGRAM|SOCK_CLOEXEC, 0);
+  fd = create_socket(PF_INET, SOCK_DGRAM, 0);
 }
 
 //--------------------------------------------------------------------------
 // Constructor - allocates socket and binds to local port (UDP server)
 UDPSocket::UDPSocket(int port)
 {
-  fd = socket(PF_INET, SOCK_DGRAM|SOCK_CLOEXEC, 0);
+  fd = create_socket(PF_INET, SOCK_DGRAM, 0);
   if (!Socket::bind(port)) close();
 }
 
@@ -981,7 +1076,7 @@ UDPSocket::UDPSocket(int port)
 //                listeners)
 UDPSocket::UDPSocket(EndPoint local, bool, bool reuse)
 {
-  fd = socket(PF_INET, SOCK_DGRAM|SOCK_CLOEXEC, 0);
+  fd = create_socket(PF_INET, SOCK_DGRAM, 0);
   if (reuse)
     enable_reuse();
   if (!Socket::bind(local)) close();
@@ -992,7 +1087,7 @@ UDPSocket::UDPSocket(EndPoint local, bool, bool reuse)
 // Use this to obtain local addressing for packets sent to this endpoint
 UDPSocket::UDPSocket(EndPoint remote)
 {
-  fd = socket(PF_INET, SOCK_DGRAM|SOCK_CLOEXEC, 0);
+  fd = create_socket(PF_INET, SOCK_DGRAM, 0);
 
   struct sockaddr_in saddr;
   remote.set(saddr);
@@ -1008,7 +1103,7 @@ UDPSocket::UDPSocket(EndPoint remote)
 // and then connects to remote port (UDP client)
 UDPSocket::UDPSocket(EndPoint local, EndPoint remote)
 {
-  fd = socket(PF_INET, SOCK_DGRAM|SOCK_CLOEXEC, 0);
+  fd = create_socket(PF_INET, SOCK_DGRAM, 0);
   if (!Socket::bind(local)) close();
 
   struct sockaddr_in saddr;
@@ -1037,7 +1132,7 @@ void UDPSocket::enable_broadcast()
 // Constructor - allocates socket on the given protocol
 RawSocket::RawSocket(int protocol)
 {
-  fd = socket(PF_INET, SOCK_RAW|SOCK_CLOEXEC, protocol);
+  fd = create_socket(PF_INET, SOCK_RAW, protocol);
 }
 
 }} // namespaces

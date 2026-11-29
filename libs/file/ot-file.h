@@ -44,9 +44,9 @@ typedef int gid_t;
 #include <ext/stdio_filebuf.h>
 #endif
 
-// Fix 64-bit file operations in BSD (e.g. OS-X) - it does them natively
+// Fix 64-bit file operations in BSD (e.g. macOS) - it does them natively
 // and doesn't provide '64' variants
-#if defined(PLATFORM_BSD)
+#if defined(PLATFORM_BSD) || defined(PLATFORM_MACOS)
 typedef off_t off64_t;
 #define lseek64 lseek
 #define open64 open
@@ -471,6 +471,8 @@ class OutStream: public ofstream
 // buffering
 // Notes:
 // - the first write doesn't get buffered due to libstd++ implementation
+// - with libc++ (e.g. macOS) the buffer size is only a hint - it writes
+//   in multiples of 4K, and buffers below about 2K make no difference
 // - the buffer size cannot be set whilst a file is open
 class BufferedOutFileBuf: public filebuf
 {

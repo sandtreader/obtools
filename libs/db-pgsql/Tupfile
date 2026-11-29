@@ -7,6 +7,6 @@
 NAME      = ot-db-pgsql
 TYPE      = lib
 DEPENDS   = ot-db ext-pkg-libpq
-PLATFORMS = linux
+PLATFORMS = linux macos
 
 include_rules

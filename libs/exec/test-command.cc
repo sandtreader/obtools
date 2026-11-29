@@ -55,13 +55,20 @@ TEST(Command, TestNoPipesLeakIntoConcurrentChildren)
   });
   this_thread::sleep_for(chrono::milliseconds{300});
 
-  // This child must only have stdin, stdout and stderr (plus ls's own fd
-  // for reading /proc/self/fd), not the other command's pipes
+  // This child must only have stdin, stdout and stderr (plus ls's own fds
+  // for reading the fd directory), not the other command's pipes
+#if defined(PLATFORM_MACOS)
+  // No /proc, and macOS ls holds two fds (current directory and /dev/fd)
+  Command cmd("/bin/ls /dev/fd");
+  const auto expected = "0\n1\n2\n3\n4\n";
+#else
   Command cmd("/bin/ls /proc/self/fd");
+  const auto expected = "0\n1\n2\n3\n";
+#endif
   string output;
   EXPECT_TRUE(cmd.execute(output));
   other.join();
-  EXPECT_EQ("0\n1\n2\n3\n", output);
+  EXPECT_EQ(expected, output);
 }
 
 TEST(Command, TestConcurrentInputAndOutput)

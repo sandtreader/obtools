@@ -7,6 +7,6 @@
 NAME      = ot-db-mysql
 TYPE      = lib
 DEPENDS   = ot-db ext-mysqlclient
-PLATFORMS = linux
+PLATFORMS = linux macos
 
 include_rules

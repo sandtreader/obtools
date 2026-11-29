@@ -33,6 +33,19 @@ LIBS_DIR = os.path.join(REPO_ROOT, "libs")
 BUILD_DIR = os.path.join(LIBS_DIR, "build")
 OUT_DIR = os.path.join(tempfile.gettempdir(), "obtools-tests")
 
+MACOS = sys.platform == "darwin"
+PLATFORM = "MACOS" if MACOS else "LINUX"
+
+
+def homebrew_prefix():
+    """Return the Homebrew prefix, or None if Homebrew isn't installed."""
+    brew = shutil.which("brew")
+    if not brew:
+        return None
+    result = subprocess.run([brew, "--prefix"], capture_output=True,
+                            text=True)
+    return result.stdout.strip() or None
+
 
 # ── Google Test discovery ────────────────────────────────────────────────
 
@@ -46,6 +59,15 @@ def find_gtest():
         for d in ("/usr/lib", "/usr/lib/x86_64-linux-gnu", "/usr/local/lib"):
             if os.path.isfile(os.path.join(d, "libgtest.a")):
                 return "/usr/include", d
+
+    # Homebrew install (macOS)
+    brew = homebrew_prefix()
+    if brew:
+        inc = os.path.join(brew, "include")
+        lib = os.path.join(brew, "lib")
+        if (os.path.isfile(os.path.join(inc, "gtest/gtest.h"))
+                and os.path.isfile(os.path.join(lib, "libgtest.a"))):
+            return inc, lib
 
     # Pre-built in /tmp
     tmp_inc = "/tmp/googletest/googletest/include"
@@ -117,7 +139,7 @@ def resolve_deps(lib, libs_dir, build_dir, visited=None, link_libs=None):
     tupfile = os.path.join(libs_dir, lib, "Tupfile")
 
     deps = parse_tupfile_var(tupfile, "DEPENDS")
-    deps += parse_tupfile_var(tupfile, "LINUX-DEPENDS")
+    deps += parse_tupfile_var(tupfile, f"{PLATFORM}-DEPENDS")
 
     for dep in deps:
         if dep.startswith("ext-"):
@@ -210,16 +232,17 @@ def run_lib_tests(lib, compiler, gtest_inc, gtest_lib,
         test_name = os.path.basename(test_src).replace(".cc", "")
         bin_path = os.path.join(out_dir, test_name)
 
-        # Compile
+        # Compile - Apple's linker rescans static libraries itself, and
+        # rejects groups
+        group_start = [] if MACOS else ["-Wl,--start-group"]
+        group_end = [] if MACOS else ["-Wl,--end-group"]
         cmd = [
             compiler, "--std=c++17", "-pedantic", "-Wall", "-Wextra",
             "-Werror", "-Wno-sign-compare", "-Wno-unknown-pragmas",
-            "-DPLATFORM_LINUX",
+            f"-DPLATFORM_{PLATFORM}",
             f"-I{inc_dir}", f"-I{gtest_inc}",
             test_src,
-            "-Wl,--start-group",
-        ] + link_libs + [
-            "-Wl,--end-group",
+        ] + group_start + link_libs + group_end + [
             os.path.join(gtest_lib, "libgtest.a"),
             "-lpthread",
             "-o", bin_path,

@@ -17,6 +17,7 @@
 #define SOCKERRNO WSAGetLastError()
 #else
 #include <unistd.h>
+#include <fcntl.h>
 #define SOCKCLOSE close
 #define SOCKERRNO errno
 #endif
@@ -83,6 +84,11 @@ void TCPServer::run()
 #if defined(PLATFORM_WINDOWS)
     fd_t new_fd = ::accept(fd, reinterpret_cast<struct sockaddr *>(&saddr),
                            &len);
+#elif defined(PLATFORM_MACOS)
+    // No accept4() on macOS, so set close-on-exec afterwards
+    fd_t new_fd = ::accept(fd, reinterpret_cast<struct sockaddr *>(&saddr),
+                           &len);
+    if (new_fd != INVALID_FD) fcntl(new_fd, F_SETFD, FD_CLOEXEC);
 #else
     fd_t new_fd = ::accept4(fd, reinterpret_cast<struct sockaddr *>(&saddr),
                             &len, SOCK_CLOEXEC);

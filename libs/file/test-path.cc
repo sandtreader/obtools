@@ -167,28 +167,41 @@ TEST_F(PathTest, TestMode)
   EXPECT_EQ(0100644, File::Path("read-writeable").mode());
 }
 
+// Standard accounts - Debian/Ubuntu have nobody and nogroup as 65534 and
+// group 0 as root, macOS has nobody (user and group) as -2 and group 0 as
+// wheel
+#if defined(PLATFORM_MACOS)
+const auto nobody_id = -2;
+const auto root_group = "wheel";
+const auto nobody_group = "nobody";
+#else
+const auto nobody_id = 65534;
+const auto root_group = "root";
+const auto nobody_group = "nogroup";
+#endif
+
 TEST_F(PathTest, TestGetNameFromUserID)
 {
   EXPECT_EQ("root", File::Path::user_id_to_name(0));
-  EXPECT_EQ("nobody", File::Path::user_id_to_name(65534));
+  EXPECT_EQ("nobody", File::Path::user_id_to_name(nobody_id));
 }
 
 TEST_F(PathTest, TestGetNameFromGroupID)
 {
-  EXPECT_EQ("root", File::Path::group_id_to_name(0));
-  EXPECT_EQ("nogroup", File::Path::group_id_to_name(65534));
+  EXPECT_EQ(root_group, File::Path::group_id_to_name(0));
+  EXPECT_EQ(nobody_group, File::Path::group_id_to_name(nobody_id));
 }
 
 TEST_F(PathTest, TestGetIDFromUserName)
 {
   EXPECT_EQ(0, File::Path::user_name_to_id("root"));
-  EXPECT_EQ(65534, File::Path::user_name_to_id("nobody"));
+  EXPECT_EQ(nobody_id, File::Path::user_name_to_id("nobody"));
 }
 
 TEST_F(PathTest, TestGetIDFromGroupName)
 {
-  EXPECT_EQ(0, File::Path::group_name_to_id("root"));
-  EXPECT_EQ(65534, File::Path::group_name_to_id("nogroup"));
+  EXPECT_EQ(0, File::Path::group_name_to_id(root_group));
+  EXPECT_EQ(nobody_id, File::Path::group_name_to_id(nobody_group));
 }
 
 //--------------------------------------------------------------------------

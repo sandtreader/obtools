@@ -41,6 +41,11 @@ if [ "$buildtype" ]; then
     TARGARCH=amd64
   fi
 
+  # macOS isn't packaged, so just use its own name for the architecture
+  if [ "$platform" = "macos" ]; then
+    TARGARCH=$HOSTTYPE
+  fi
+
   mkdir build-$buildtype
 
   TUPCONFIG=build-$buildtype/tup.config
@@ -63,6 +68,22 @@ if [ "$buildtype" ]; then
 
   if [ $FOUNDCONFIG ]; then
     echo CONFIG_PLATFORM=$platform >> $TUPCONFIG
+
+    if [ "$platform" = "macos" ]; then
+      # External libraries from Homebrew - keg-only ones aren't on the
+      # default paths, so list them first (edit tup.config to change)
+      BREW=`brew --prefix 2>/dev/null`
+      if [ "$BREW" ]; then
+        PREFIXES=
+        for keg in openssl@3 mysql-client libpq; do
+          if [ -d $BREW/opt/$keg ]; then
+            PREFIXES="$PREFIXES $BREW/opt/$keg"
+          fi
+        done
+        echo "CONFIG_MACOS_PREFIXES=$PREFIXES $BREW" >> $TUPCONFIG
+      fi
+    fi
+
     tup init
   else
     echo "`basename $0`: can't find config for $buildtype, architecture $TARGARCH"

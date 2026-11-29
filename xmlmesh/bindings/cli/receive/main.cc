@@ -134,7 +134,15 @@ int main(int argc, char **argv)
   }
 
   // Go daemon
+#if defined(PLATFORM_MACOS)
+// daemon() is deprecated on macOS in favour of launchd, but still works
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
   if (!foreground && daemon(0,0))
+#if defined(PLATFORM_MACOS)
+#pragma clang diagnostic pop
+#endif
   {
     cerr << "Can't become daemon: " << strerror(errno) << endl;
     return 2;

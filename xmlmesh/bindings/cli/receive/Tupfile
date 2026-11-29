@@ -7,7 +7,7 @@
 NAME      = ot-xmlmesh-receive
 TYPE      = exe
 DEPENDS   = ot-xmlmesh-client
-PLATFORMS = linux
+PLATFORMS = linux macos
 PACKAGE  = ot-xmlmesh-receive
 VERSION  = 4.1.0
 REVISION = 1

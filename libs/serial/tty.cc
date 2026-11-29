@@ -189,9 +189,14 @@ bool TTY::get_parameters(Parameters& params)
   params.out_speed = baud_to_value(cfgetospeed(&tio));
   params.in_flags = static_cast<InputFlags>(tio.c_iflag);
   params.out_flags = static_cast<OutputFlags>(tio.c_oflag);
+#if defined(CBAUD)
   // Note: speeds are stored in the char flags of the termios structure so
   //       we must deal with them
   params.char_flags = static_cast<CharFlags>(tio.c_cflag & ~CBAUD);
+#else
+  // Speeds are held separately (e.g. macOS)
+  params.char_flags = static_cast<CharFlags>(tio.c_cflag);
+#endif
   params.local_flags = static_cast<LocalFlags>(tio.c_lflag);
   params.special_chars.discard = tio.c_cc[VDISCARD];
   params.special_chars.eof = tio.c_cc[VEOF];

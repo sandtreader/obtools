@@ -39,11 +39,14 @@
 #include <shellapi.h>
 #else
 #if defined(PLATFORM_MACOS)
-// No LARGEFILE, otherwise sensible
+// No LARGEFILE or stat64 - stat is 64-bit natively
 #define O_LARGEFILE 0
-#endif
+#define STRUCT_STAT struct stat
+#define STAT stat
+#else
 #define STRUCT_STAT struct stat64
 #define STAT stat64
+#endif
 #define CPATH c_str()
 #define OPEN open
 #define UTIME utime

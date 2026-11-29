@@ -8,6 +8,9 @@
 //==========================================================================
 
 #include "ot-net.h"
+#if !defined(PLATFORM_WINDOWS)
+#include <fcntl.h>
+#endif
 
 namespace ObTools { namespace Net {
 
@@ -47,6 +50,10 @@ TCPSocket *TCPSingleServer::wait(int timeout)
   // Accept connection
 #if defined(PLATFORM_WINDOWS)
   fd_t new_fd = ::accept(fd, 0, 0);
+#elif defined(PLATFORM_MACOS)
+  // No accept4() on macOS, so set close-on-exec afterwards
+  fd_t new_fd = ::accept(fd, 0, 0);
+  if (new_fd != INVALID_FD) fcntl(new_fd, F_SETFD, FD_CLOEXEC);
 #else
   fd_t new_fd = ::accept4(fd, 0, 0, SOCK_CLOEXEC);
 #endif

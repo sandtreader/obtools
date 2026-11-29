@@ -52,7 +52,7 @@ tup
 cd libs && make
 ```
 
-Build types: `debug`, `release`, `test`. Platforms: `linux` (default), `windows` (MinGW cross-compile), `web` (Emscripten/WASM).
+Build types: `debug`, `release`, `test`. Platforms: `linux` (default), `macos` (native, development only - no packaging, Homebrew libraries; see README), `windows` (MinGW cross-compile), `web` (Emscripten/WASM).
 
 ### Build Configuration
 
@@ -285,11 +285,13 @@ namespace ObTools { namespace Library {
 #endif
 ```
 
-Platform defines: `PLATFORM_LINUX`, `PLATFORM_WINDOWS`, `PLATFORM_WEB`
+Platform defines: `PLATFORM_LINUX`, `PLATFORM_MACOS`, `PLATFORM_WINDOWS`, `PLATFORM_WEB`
+
+macOS uses libc++ rather than libstdc++, so headers must include what they use (e.g. `<ostream>` for `operator<<`), and `int64_t` is `long long` there, so `long` overloads may be ambiguous.
 
 ## Compiler Settings
 
-- **Compiler**: `clang++` (Linux), `x86_64-w64-mingw32-g++` (Windows), `em++` (Web)
+- **Compiler**: `clang++` (Linux, macOS), `x86_64-w64-mingw32-g++` (Windows), `em++` (Web)
 - **Standard**: C++17 (`--std=c++17`)
 - **Warning flags**: `-pedantic -Wall -Wextra -Werror` — all warnings are errors
 - **Debug flags**: `-ggdb3 -gdwarf-4 -DDEBUG -D_GLIBCXX_DEBUG`

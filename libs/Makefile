@@ -19,11 +19,28 @@ OBJSDIR = $(BUILDDIR)/obj
 INCSDIR = $(BUILDDIR)/include
 LIBSDIR = $(BUILDDIR)/lib
 
+# Platform
+ifeq ($(shell uname -s),Darwin)
+PLATFORM = MACOS
+# Homebrew libraries - keg-only ones aren't on the default include path
+BREW := $(shell brew --prefix 2>/dev/null)
+PLATFORM_IFLAGS = $(foreach keg,openssl@3 mysql-client libpq,\
+                    $(if $(wildcard $(BREW)/opt/$(keg)),\
+                         -isystem $(BREW)/opt/$(keg)/include)) \
+                  $(if $(BREW),-isystem $(BREW)/include)
+# No netlink on macOS
+EXTRADIRS := $(filter-out netlink,$(EXTRADIRS))
+else
+PLATFORM = LINUX
+PLATFORM_IFLAGS =
+endif
+
 # Tools & flags
 CC = clang++
-CFLAGS = --std=c++17 -pedantic -Wall -Wextra -Werror -fPIC -DPLATFORM_LINUX -O2
+CFLAGS = --std=c++17 -pedantic -Wall -Wextra -Werror -fPIC \
+         -DPLATFORM_$(PLATFORM) -O2
 AR = ar
-IFLAGS = -I$(INCSDIR)
+IFLAGS = -I$(INCSDIR) $(PLATFORM_IFLAGS)
 
 # Library-specific includes
 db-pgsql-IFLAGS = $(shell pkg-config --cflags-only-I libpq)

@@ -15,6 +15,7 @@
 #include <ostream>
 #include <chrono>
 #include <termios.h>
+#include <unistd.h>
 
 namespace ObTools { namespace Serial {
 
@@ -34,7 +35,11 @@ enum class InputFlags: tcflag_t
   nl_to_cr = INLCR,
   ignore_cr = IGNCR,
   cr_to_nl = ICRNL,
+#if defined(IUCLC)
   to_lower_case = IUCLC,
+#else
+  to_lower_case = 0,  // Not on this platform (e.g. macOS)
+#endif
   xon = IXON,
   xany = IXANY,
   xoff = IXOFF,
@@ -77,7 +82,11 @@ enum class OutputFlags: tcflag_t
 {
   none = 0,
   post_processing = OPOST,
+#if defined(OLCUC)
   to_upper_case = OLCUC,
+#else
+  to_upper_case = 0,  // Not on this platform (e.g. macOS)
+#endif
   nl_to_cr_nl = ONLCR,
   cr_to_nl = OCRNL,
   no_cr_col_0 = ONOCR,
@@ -139,7 +148,11 @@ enum class CharFlags: tcflag_t
   parity_odd = PARODD,
   hang_up = HUPCL,
   ignore_modem_control = CLOCAL,
+#if defined(CMSPAR)
   stick_parity = CMSPAR,
+#else
+  stick_parity = 0,  // Not on this platform (e.g. macOS)
+#endif
   enable_rts_cts = CRTSCTS,
 };
 
@@ -179,7 +192,11 @@ enum class LocalFlags: tcflag_t
   none = 0,
   generate_signals = ISIG,
   canonical_mode = ICANON,
+#if defined(XCASE)
   xcase = XCASE,
+#else
+  xcase = 0,  // Not on this platform (e.g. macOS)
+#endif
   echo = ECHO,
   erase_char_word = ECHOE,
   erase_line = ECHOK,
@@ -229,8 +246,8 @@ struct SpecialChars
 {
   char discard = 017;
   char eof = 004;
-  char eol = 0;
-  char eol2 = 0;
+  char eol = static_cast<char>(_POSIX_VDISABLE);   // 0 on Linux, 0xff macOS
+  char eol2 = static_cast<char>(_POSIX_VDISABLE);
   char erase = 0177;
   char interrupt = 003;
   char kill = 025;

@@ -43,21 +43,38 @@ TEST(SerialTest, TestTTYGetParameters)
   ASSERT_TRUE(tty.open(child_name));
   Serial::Parameters params;
   EXPECT_TRUE(tty.get_parameters(params));
-  EXPECT_EQ(38400, params.in_speed);
-  EXPECT_EQ(38400, params.out_speed);
-  EXPECT_EQ(Serial::InputFlags::cr_to_nl | Serial::InputFlags::xon,
-            params.in_flags);
+#if defined(PLATFORM_MACOS)
+  // macOS ptys start with the TTYDEF_* defaults from <sys/ttydefaults.h>
+  const auto default_speed = 9600;
+  const auto in_flags = Serial::InputFlags::break_interrupt |
+                        Serial::InputFlags::cr_to_nl |
+                        Serial::InputFlags::xon |
+                        Serial::InputFlags::xany |
+                        Serial::InputFlags::full_queue_bell;
+  const auto char_flags = Serial::CharFlags::char_size_8 |
+                          Serial::CharFlags::enable_receiver |
+                          Serial::CharFlags::hang_up;
+  const auto erase_line = Serial::LocalFlags::none;
+#else
+  const auto default_speed = 38400;
+  const auto in_flags = Serial::InputFlags::cr_to_nl |
+                        Serial::InputFlags::xon;
+  const auto char_flags = Serial::CharFlags::char_size_8 |
+                          Serial::CharFlags::enable_receiver;
+  const auto erase_line = Serial::LocalFlags::erase_line;
+#endif
+  EXPECT_EQ(default_speed, params.in_speed);
+  EXPECT_EQ(default_speed, params.out_speed);
+  EXPECT_EQ(in_flags, params.in_flags);
   EXPECT_EQ(Serial::OutputFlags::post_processing |
             Serial::OutputFlags::nl_to_cr_nl,
             params.out_flags);
-  EXPECT_EQ(Serial::CharFlags::char_size_8 |
-            Serial::CharFlags::enable_receiver,
-            params.char_flags);
+  EXPECT_EQ(char_flags, params.char_flags);
   EXPECT_EQ(Serial::LocalFlags::generate_signals |
             Serial::LocalFlags::canonical_mode |
             Serial::LocalFlags::echo |
             Serial::LocalFlags::erase_char_word |
-            Serial::LocalFlags::erase_line |
+            erase_line |
             Serial::LocalFlags::echo_control |
             Serial::LocalFlags::erase_line_char_by_char |
             Serial::LocalFlags::input_processing,

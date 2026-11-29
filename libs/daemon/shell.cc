@@ -22,6 +22,9 @@
 #include <unistd.h>
 #include <pwd.h>
 #include <grp.h>
+#if defined(PLATFORM_MACOS)
+typedef sig_t sighandler_t;
+#endif
 #else
 #include <dbghelp.h>
 typedef __p_sig_fn_t sighandler_t;
@@ -192,8 +195,16 @@ int Shell::start(int argc, char **argv)
   // Full background daemon
   if (go_daemon)
   {
+#if defined(PLATFORM_MACOS)
+// daemon() is deprecated on macOS in favour of launchd, but still works
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
     if (daemon(0, 0))
       log.error << "Can't become daemon: " << strerror(errno) << endl;
+#if defined(PLATFORM_MACOS)
+#pragma clang diagnostic pop
+#endif
 
     // Create pid file
     string pid_file = config.get_value("daemon/pid/@file", default_pid_file);

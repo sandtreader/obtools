@@ -7,6 +7,6 @@
 NAME      = ot-db-sqlite
 TYPE      = lib
 DEPENDS   = ot-db ot-file ext-pkg-sqlite3
-PLATFORMS = linux
+PLATFORMS = linux macos
 
 include_rules

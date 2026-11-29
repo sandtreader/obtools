@@ -66,6 +66,11 @@ public:
   Value(uint32_t _n): type(INTEGER), n(_n) {}
   Value(int64_t _n): type(INTEGER), n(_n) {}
   Value(uint64_t _n): type(INTEGER), n(_n) {}
+#if defined(PLATFORM_MACOS)
+  // int64_t is long long on macOS, so long (e.g. time_t, size_t) is distinct
+  Value(long _n): type(INTEGER), n(_n) {}
+  Value(unsigned long _n): type(INTEGER), n(_n) {}
+#endif
   Value(const string& _s): type(STRING), s(_s) {}
   Value(const char *_s): type(STRING), s(_s) {}
   Value(const vector<unsigned char>& data):

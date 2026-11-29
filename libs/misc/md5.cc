@@ -16,6 +16,10 @@
 // Assume Windows is always little-endian
 #define __LITTLE_ENDIAN 1
 #define __BYTE_ORDER __LITTLE_ENDIAN
+#elif defined(PLATFORM_MACOS)
+// No <endian.h> - use the compiler's own definitions
+#define __LITTLE_ENDIAN __ORDER_LITTLE_ENDIAN__
+#define __BYTE_ORDER __BYTE_ORDER__
 #else
 #if defined(PLATFORM_BSD)
 #include <machine/endian.h>

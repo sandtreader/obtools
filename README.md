@@ -45,9 +45,8 @@ will need it 😀
 The libraries are in portable C++14 (using `clang`), primarily
 designed for Linux and use [Tup](http://gittup.org/tup/) to build.  A
 cross-compilation to Windows using MinGW is also possible.  Native
-build on MacOS has worked in the past, and could probably easily be
-added again, but isn't currently supported.  Compilation to JavaScript
-through emscripten is a Work In Progress!
+builds on macOS are supported for development and testing (see below).
+Compilation to JavaScript through emscripten is a Work In Progress!
 
 The libraries also have a basic Makefile, which may simplify your CI system.
 
@@ -71,6 +70,27 @@ The unit tests in ObTools use GTest, which you need to build yourself:
         $ sudo cmake CMakeLists.txt
         $ sudo make
         $ sudo cp lib/*.a /usr/lib/
+
+### Building on macOS
+
+macOS is supported for development and testing, without packaging.  Install
+the dependencies with [Homebrew](https://brew.sh):
+
+        $ brew install pkgconf googletest openssl@3 mysql-client libpq
+
+and use the `macos` platform when initialising a build:
+
+        $ build/init.sh -t debug -p macos
+        $ tup
+
+`init.sh` records the Homebrew prefixes, including 'keg-only' ones like
+`openssl@3` which aren't on the default paths, as `CONFIG_MACOS_PREFIXES` in
+`build-debug/tup.config` - edit that if your libraries are elsewhere.  The
+`netlink` library is Linux-only.
+
+Tup needs a FUSE implementation on macOS - see the [Tup
+site](https://gittup.org/tup/) for the options.  The Makefile and
+`build/run-tests.py` below work on macOS without it.
 
 ### How to build debug versions (with automated tests):
 

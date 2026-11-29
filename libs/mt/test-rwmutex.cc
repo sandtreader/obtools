@@ -78,8 +78,8 @@ TEST(RWMutexTest, TestSafe)
     auto writers = vector<WriterThread>{2};
     this_thread::sleep_for(chrono::seconds{1});
   }
-  EXPECT_GT(reads, 5000);
-  EXPECT_GT(writes, 100);  // Some platforms sleep longer
+  EXPECT_GT(reads, 1000);  // Writers sleep holding the lock, and some
+  EXPECT_GT(writes, 100);  // platforms (e.g. macOS) sleep longer
   EXPECT_EQ(0, bad_reads);
   EXPECT_EQ(0, bad_writes);
 }
