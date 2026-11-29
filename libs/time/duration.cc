@@ -11,6 +11,8 @@
 #include "ot-text.h"
 #include <sstream>
 #include <iomanip>
+#include <cctype>
+#include <cstdlib>
 #include <math.h>
 #include <time.h>
 
@@ -58,6 +60,48 @@ struct UnitDictionary
     {"ms",        MILLI},
   };
 };
+
+//--------------------------------------------------------------------------
+// Read a decimal number - like >> double, but stopping at the first
+// character which can't be part of one.  libc++ (e.g. macOS) also takes hex
+// digits, so would read "1d" as a bad number rather than 1 then 'd'.
+// Sets failbit if there isn't a number
+void read_decimal(istream& is, double& f)
+{
+  f = 0;
+  is >> ws;
+  string s;
+  if (is.peek() == '+' || is.peek() == '-')
+    s += static_cast<char>(is.get());
+
+  auto digits = false;
+  while (isdigit(is.peek()) || is.peek() == '.')
+  {
+    if (isdigit(is.peek())) digits = true;
+    s += static_cast<char>(is.get());
+  }
+
+  // Exponent, only if followed by digits or a sign
+  if (digits && (is.peek() == 'e' || is.peek() == 'E'))
+  {
+    const auto e = static_cast<char>(is.get());
+    if (isdigit(is.peek()) || is.peek() == '+' || is.peek() == '-')
+    {
+      s += e;
+      if (!isdigit(is.peek())) s += static_cast<char>(is.get());
+      while (isdigit(is.peek())) s += static_cast<char>(is.get());
+    }
+    else is.putback(e);
+  }
+
+  if (!digits)
+  {
+    is.setstate(ios::failbit);
+    return;
+  }
+
+  f = strtod(s.c_str(), nullptr);
+}
 } // anonymous namespace
 
 //--------------------------------------------------------------------------
@@ -91,7 +135,7 @@ Duration::Duration(const string& text)
 
     // One way or another, we need a number, which might be a float
     double f=0;
-    iss >> f;
+    read_decimal(iss, f);
 
     if (!iss.eof())
     {

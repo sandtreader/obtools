@@ -56,7 +56,10 @@ def find_gtest():
     """
     # System install
     if os.path.isfile("/usr/include/gtest/gtest.h"):
-        for d in ("/usr/lib", "/usr/lib/x86_64-linux-gnu", "/usr/local/lib"):
+        # Debian/Ubuntu put it in a multiarch directory (e.g. x86_64-linux-gnu,
+        # aarch64-linux-gnu)
+        for d in (["/usr/lib"] + sorted(glob.glob("/usr/lib/*-linux-gnu"))
+                  + ["/usr/local/lib"]):
             if os.path.isfile(os.path.join(d, "libgtest.a")):
                 return "/usr/include", d
 
@@ -258,26 +261,36 @@ def run_lib_tests(lib, compiler, gtest_inc, gtest_lib,
             total_skipped += 1
             continue
 
-        # Run
+        # Run in the library's directory, as tup does, so tests find their
+        # data files
         result = subprocess.run(
             [bin_path, "--gtest_brief=1"],
-            capture_output=True, text=True,
+            capture_output=True, text=True, cwd=lib_dir,
         )
         output = result.stdout + result.stderr
 
+        # With --gtest_brief there's no count of failures, just a line for
+        # each failed test, so count those by name
         passed = 0
-        failed = 0
+        failed_tests = set()
         for line in output.splitlines():
             m = re.search(r"(\d+)\s+test", line)
             if "PASSED" in line and m:
                 passed = int(m.group(1))
-            elif "FAILED" in line and m:
-                failed = int(m.group(1))
+            m = re.match(r"\[\s+FAILED\s+\]\s+(\S+\.\S+)", line)
+            if m:
+                failed_tests.add(m.group(1))
+        failed = len(failed_tests)
+
+        # A crash or other failure without a test result still fails
+        if result.returncode != 0 and not failed:
+            failed = 1
+            print(f"  FAIL {test_name}: exited with {result.returncode}")
 
         total_passed += passed
         total_failed += failed
 
-        if failed > 0:
+        if failed_tests:
             print(f"  FAIL {test_name}: {passed}/{passed + failed} passed")
             for line in output.splitlines():
                 if "Failure" in line or ("FAILED" in line

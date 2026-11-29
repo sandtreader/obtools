@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <string>
+#include <ostream>
 #include <map>
 #include <ctime>
 #include <stdint.h>

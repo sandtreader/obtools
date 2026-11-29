@@ -778,8 +778,9 @@ void Stamp::get_tm(struct tm& tm) const
 // Get a timestamp in UTC time from a localised one
 Stamp Stamp::globalise() const
 {
-  struct tm tm;
+  struct tm tm{};
   get_tm(tm);
+  tm.tm_isdst = -1;  // Let mktime work out whether DST applies
 
   // Get new time from this (unlocalises it)
   return Stamp(mktime(&tm));

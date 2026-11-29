@@ -15,6 +15,18 @@
 
 namespace ObTools { namespace DB { namespace SQLite {
 
+//--------------------------------------------------------------------------
+// Step a statement, resetting it once it completes so it can be run again.
+// SQLite does this itself on the next step unless it was built with
+// SQLITE_OMIT_AUTORESET - as the macOS system library is
+static int step(sqlite3_stmt *stmt)
+{
+  const auto result = sqlite3_step(stmt);
+  if (result != SQLITE_ROW)
+    sqlite3_reset(stmt);
+  return result;
+}
+
 //==========================================================================
 // SQLite prepare statement class
 
@@ -68,7 +80,7 @@ void PreparedStatement::reset()
 // Execute statement
 bool PreparedStatement::execute()
 {
-  const auto result = sqlite3_step(stmt.get());
+  const auto result = step(stmt.get());
   if (result != SQLITE_DONE)
   {
     Log::Error log;
@@ -90,7 +102,7 @@ int PreparedStatement::count()
 // Whether another was found - if so, clears and writes into row
 bool PreparedStatement::fetch(Row& row)
 {
-  if (sqlite3_step(stmt.get()) != SQLITE_ROW)
+  if (step(stmt.get()) != SQLITE_ROW)
     return false;
 
   row.clear();
@@ -116,7 +128,7 @@ bool PreparedStatement::fetch(string& value)
   if (!num_fields)
     return false;
 
-  if (sqlite3_step(stmt.get()) != SQLITE_ROW)
+  if (step(stmt.get()) != SQLITE_ROW)
     return false;
 
   auto v = sqlite3_column_text(stmt.get(), 0);
@@ -129,7 +141,7 @@ bool PreparedStatement::fetch(string& value)
 // Move to next row
 bool PreparedStatement::next()
 {
-  return sqlite3_step(stmt.get()) == SQLITE_ROW;
+  return step(stmt.get()) == SQLITE_ROW;
 }
 
 //--------------------------------------------------------------------------
@@ -177,7 +189,11 @@ Connection::Connection(const string& file, const Time::Duration& timeout):
   sqlite3 *c{nullptr};
   Log::Streams log;
 
-  auto e = sqlite3_open(file.c_str(), &c);
+  // Open in serialized mode so a connection can be shared between threads -
+  // most builds default to it, but not all (e.g. the macOS system library)
+  auto e = sqlite3_open_v2(file.c_str(), &c,
+                           SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+                           | SQLITE_OPEN_FULLMUTEX, nullptr);
   conn.reset(c);
   if (e != SQLITE_OK)
   {
