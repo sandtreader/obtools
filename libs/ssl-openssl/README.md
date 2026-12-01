@@ -65,6 +65,12 @@ ctx.enable_peer_verification(true);  // force verification
 ctx.verify_common_name = "www.example.com";
 ctx.enable_peer_verification(true, true);  // force + CN check
 
+// Or verify the certificate is for the host connected to (the SNI hostname,
+// set per URL by Web::HTTPClient): subjectAltName or CN, wildcards, or IP
+ctx.enable_peer_verification(true);
+ctx.enable_host_verification();
+ctx.set_sni_hostname("www.example.com");
+
 SSL::TCPClient client(&ctx, Net::EndPoint("www.example.com", 443));
 ```
 
@@ -160,6 +166,7 @@ SSL_OpenSSL::Context::log_errors("Failed to load certificate");
 | `use_certificate(cert, extra)` | `void`/`bool` | Load certificate (PEM or object) |
 | `use_private_key(key, pass)` | `void`/`bool` | Load private key (PEM or object) |
 | `enable_peer_verification(force, cn)` | `void` | Enable peer certificate checks |
+| `enable_host_verification(on)` | `void` | Check server certificate is for the SNI hostname (needs peer verification) |
 | `set_verify_paths(file, dir)` | `void` | Set CA certificate locations |
 | `set_default_verify_paths()` | `void` | Use system default CA paths |
 | `set_client_ca_file(file)` | `void` | Request client certificates |

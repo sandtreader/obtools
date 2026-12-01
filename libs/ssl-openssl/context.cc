@@ -10,6 +10,8 @@
 #include "ot-ssl-openssl.h"
 #include "ot-log.h"
 #include "ot-text.h"
+#include <openssl/x509v3.h>
+#include <arpa/inet.h>
 
 // Temporary bodge to ignore deprecation of SSL_CTX_xx in OpenSSL 3.0.
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -245,6 +247,42 @@ Connection *Context::accept_connection(int fd)
 }
 
 //--------------------------------------------------------------------------
+// Set a connection to check the server's certificate is for the SNI
+// hostname - name or IP address
+// Returns whether set
+bool Context::set_verify_host(::SSL *ssl)
+{
+  if (sni_hostname.empty())
+  {
+    Log::Error log;
+    log << "SSL: No host to verify the server's certificate against\n";
+    return false;
+  }
+
+  unsigned char addr[sizeof(struct in6_addr)];
+  if (inet_pton(AF_INET, sni_hostname.c_str(), addr) == 1 ||
+      inet_pton(AF_INET6, sni_hostname.c_str(), addr) == 1)
+  {
+    if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl),
+                                      sni_hostname.c_str()) != 1)
+    {
+      log_errors("Can't set IP address to verify: " + sni_hostname);
+      return false;
+    }
+  }
+  else
+  {
+    SSL_set_hostflags(ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+    if (SSL_set1_host(ssl, sni_hostname.c_str()) != 1)
+    {
+      log_errors("Can't set host name to verify: " + sni_hostname);
+      return false;
+    }
+  }
+  return true;
+}
+
+//--------------------------------------------------------------------------
 // Create a new SSL connection from the context on the given fd and
 // connect() it
 Connection *Context::connect_connection(int fd)
@@ -266,10 +304,25 @@ Connection *Context::connect_connection(int fd)
     if (!sni_hostname.empty())
       SSL_set_tlsext_host_name(ssl, sni_hostname.c_str());
 
+    // Check the server's certificate is for the host, if required
+    if (verify_host && !set_verify_host(ssl))
+    {
+      SSL_free(ssl);
+      return 0;
+    }
+
     int ret = SSL_connect(ssl);
     if (ret < 1)
     {
       log_errors("Failed to connect SSL");
+      const auto verify_result = SSL_get_verify_result(ssl);
+      if (verify_result != X509_V_OK)
+      {
+        Log::Error log;
+        log << "SSL: Server certificate verification failed"
+            << (sni_hostname.empty() ? "" : " for " + sni_hostname) << ": "
+            << X509_verify_cert_error_string(verify_result) << endl;
+      }
       SSL_free(ssl);
       return 0;
     }
@@ -320,6 +373,10 @@ void Context::configure_verification(Context *ssl_ctx,
 
     ssl_ctx->enable_peer_verification(mandatory,
                                       !ssl_ctx->verify_common_name.empty());
+
+    // Optionally check a server's certificate is for the host connected to
+    if (xpath.get_value_bool("verify/@host"))
+      ssl_ctx->enable_host_verification();
 
     // Load CA file/directory
     ssl_ctx->set_verify_paths(xpath.get_value("verify/root/file"),

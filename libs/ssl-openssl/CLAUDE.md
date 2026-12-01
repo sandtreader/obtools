@@ -23,6 +23,9 @@ bool use_private_key(const string& pem, const string& pass_phrase="");
 
 // Peer verification
 void enable_peer_verification(bool force=false, bool common_name=false);
+// Check server cert is for the SNI hostname (SAN/CN, wildcards, or IP) on
+// connect; needs peer verification; config: verify/@host="yes"
+void enable_host_verification(bool on=true);
 void set_verify_paths(const string& ca_file="", const string& ca_dir="");
 void set_default_verify_paths();
 void set_client_ca_file(const string& ca_file);

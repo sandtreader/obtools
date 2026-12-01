@@ -61,6 +61,13 @@ class Context: public SSL::Context
 {
   SSL_CTX *ctx;  // SSL library context
   string sni_hostname;
+  bool verify_host = false;
+
+  //------------------------------------------------------------------------
+  // Set a connection to check the server's certificate is for the SNI
+  // hostname - name or IP address
+  // Returns whether set
+  bool set_verify_host(::SSL *ssl);
 
 public:
   string verify_common_name;
@@ -93,6 +100,14 @@ public:
   // Set 'force' to require them, otherwise optional
   // Set 'common_name' to require the CN to match verify_common_name
   void enable_peer_verification(bool force = false, bool common_name = false);
+
+  //------------------------------------------------------------------------
+  // Enable checking, on connections we make, that the server's certificate
+  // is for the host connected to - the SNI hostname - by subjectAltName (or
+  // else CN), with wildcards for one whole label, or IP address.  A
+  // connection fails if there is no host to check.  Only takes effect with
+  // peer verification enabled - see enable_peer_verification()
+  void enable_host_verification(bool on = true) { verify_host = on; }
 
   //------------------------------------------------------------------------
   // Use given verify locations (list of trusted CAs)
