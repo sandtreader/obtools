@@ -525,31 +525,48 @@ Stamp::Stamp(const string& text, bool lenient)
 
 //--------------------------------------------------------------------------
 // Convert to ISO timestamp string
-// Generates YYYY:MM:DDTHH:MM:SS.sssZ form or empty if invalid
+// Generates YYYY:MM:DDTHH:MM:SS[.sss]Z form or empty if invalid
+// Rounded to the millisecond, with trailing zeros (and the point, if
+// whole seconds) left off
 // This format is also compatible with XML
 string Stamp::iso() const
 {
   if (!t) return "";  // Empty if invalid
 
+  // Round to the nearest millisecond in integer fixed point, before
+  // splitting, so a carry flows into the minutes, hours and date
+  auto secs = t >> INTERNAL_SHIFT;
+  auto ms = ((t & (INTERNAL_MULTIPLIER-1)) * MILLI + INTERNAL_MULTIPLIER/2)
+            >> INTERNAL_SHIFT;
+  if (ms >= MILLI)
+  {
+    secs++;
+    ms -= MILLI;
+  }
+
   ostringstream oss;
-  Split sp = split(t);
-
-  // Fudge to pad floating seconds, because setw() won't do it
-  const char *pad = "";
-  if (sp.sec < 10) pad = "0";
-
-  // Fix precision for small values
-  int prec = 5;  // Up to 2 digits LHS, 3 (to ms) RHS
-  if (sp.sec < 10) prec--;
-  if (sp.sec < 1) prec--;
+  Split sp = split(secs << INTERNAL_SHIFT);
 
   oss << setw(2) << setfill('0') << sp.year  << '-'
       << setw(2) << setfill('0') << sp.month << '-'
       << setw(2) << setfill('0') << sp.day   << 'T'
       << setw(2) << setfill('0') << sp.hour  << ':'
       << setw(2) << setfill('0') << sp.min   << ':'
-      << pad << setprecision(prec) << sp.sec << "Z";
+      << setw(2) << setfill('0') << static_cast<int>(sp.sec);
 
+  if (ms)
+  {
+    // Up to 3 decimals, trailing zeros removed
+    auto digits = 3;
+    while (!(ms % 10))
+    {
+      ms /= 10;
+      digits--;
+    }
+    oss << '.' << setw(digits) << setfill('0') << ms;
+  }
+
+  oss << 'Z';
   return oss.str();
 }
 

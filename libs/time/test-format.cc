@@ -36,6 +36,49 @@ TEST(FormatTest, TestISOOutputForMidnightTimestamp)
   EXPECT_TRUE(iso.find("2000") != string::npos);
 }
 
+TEST(FormatTest, TestISOOutputForTinyFractionIsNotScientific)
+{
+  // A timer firing just after a second boundary - default float
+  // formatting gave "2026-12-01T23:00:04.96e-05Z", which doesn't parse
+  Time::Stamp s = Time::Stamp("2026-12-01T23:00:00Z")
+    + Time::Duration(0.00005);
+  EXPECT_EQ("2026-12-01T23:00:00Z", s.iso());
+}
+
+TEST(FormatTest, TestISOOutputForSubMillisecondFractionsRoundTrips)
+{
+  const Time::Stamp base("2026-12-01T23:00:00Z");
+  for (const auto f: {0.000001, 0.00005, 0.0000992, 0.0001, 0.000189,
+                      0.0004, 0.0006, 0.0123456, 0.5004})
+  {
+    const auto s = base + Time::Duration(f);
+    const auto iso = s.iso();
+    EXPECT_EQ(string::npos, iso.find('e')) << f << ": " << iso;
+    Time::Stamp back(iso);
+    ASSERT_TRUE(!!back) << f << ": " << iso;
+    EXPECT_NEAR(0.0, (back - s).seconds(), 0.0005) << f << ": " << iso;
+  }
+}
+
+TEST(FormatTest, TestISOOutputRoundsToMilliseconds)
+{
+  const Time::Stamp base("2026-12-01T23:00:00Z");
+  EXPECT_EQ("2026-12-01T23:00:00.012Z",
+            (base + Time::Duration(0.0123456)).iso());
+  EXPECT_EQ("2026-12-01T23:00:05.5Z",
+            (base + Time::Duration(5.4996)).iso());
+  EXPECT_EQ("2026-12-01T23:00:12.346Z",
+            (base + Time::Duration(12.3456)).iso());
+}
+
+TEST(FormatTest, TestISOOutputRoundsUpIntoNextMinute)
+{
+  // Rounding to the millisecond mustn't give 60 seconds
+  const Time::Stamp base("2026-12-01T23:00:00Z");
+  EXPECT_EQ("2026-12-01T23:01:00Z", (base + Time::Duration(59.9996)).iso());
+  EXPECT_EQ("2026-12-01T23:00:10Z", (base + Time::Duration(9.9996)).iso());
+}
+
 //--------------------------------------------------------------------------
 // Stamp::iso_minimal() tests
 TEST(FormatTest, TestISOMinimalOutput)
