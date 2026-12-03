@@ -48,6 +48,8 @@ MessageInterface(CONTEXT& context, const XML::Element& config,  // <soap>
 bool is_listening() const;   // all servers created are listening (true if none);
                              // ones that can't are logged as errors ("Can't listen...")
 void set_cors_origin(const string& pattern="*");
+// Auth check before each request, on both servers - see Web::HTTPServer
+void set_auth_check(Web::HTTPServer::AuthCheck check);
 void shutdown();
 ```
 

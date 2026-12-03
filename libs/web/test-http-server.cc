@@ -179,6 +179,67 @@ TEST_F(HTTPServerTest, TestAuthorizationNotLogged)
   EXPECT_EQ(vector<string>{"Bearer SECRET-TOKEN"}, handler->seen_headers);
 }
 
+//--------------------------------------------------------------------------
+// An auth check function refusing a request gets a 401 without calling
+// the handler
+TEST_F(HTTPServerTest, TestAuthCheckRefusalGives401WithoutHandler)
+{
+  server.set_auth_check([](Web::HTTPMessage&, Web::HTTPMessage&,
+                           const SSL::ClientDetails&) { return false; });
+  Web::HTTPClient client(Net::EndPoint(Net::IPAddress("localhost"), port));
+  EXPECT_EQ(401, get(client, "Bearer abc.def.ghi"));
+  EXPECT_TRUE(seen_authorizations().empty());
+}
+
+//--------------------------------------------------------------------------
+// The auth check function sees the request's Authorization and can set its
+// own response
+TEST_F(HTTPServerTest, TestAuthCheckSeesAuthorizationAndSetsResponse)
+{
+  MT::Mutex mutex;
+  vector<string> checked;
+  server.set_auth_check([&](Web::HTTPMessage&, Web::HTTPMessage& response,
+                            const SSL::ClientDetails& client)
+  {
+    MT::Lock lock(mutex);
+    checked.push_back(client.authorization);
+    if (client.authorization == "Bearer good") return true;
+    response.code = 401;
+    response.reason = "Unauthorized";
+    response.headers.put("WWW-Authenticate",
+                         "Bearer error=\"invalid_token\"");
+    return false;
+  });
+
+  Web::HTTPClient client(Net::EndPoint(Net::IPAddress("localhost"), port));
+  Web::URL url("http://localhost:" + to_string(port) + "/");
+  Web::HTTPMessage request("GET", url);
+  request.headers.put("authorization", "Bearer bad");
+  Web::HTTPMessage response;
+  ASSERT_TRUE(client.fetch(request, response));
+  EXPECT_EQ(401, response.code);
+  EXPECT_EQ("Bearer error=\"invalid_token\"",
+            response.headers.get("www-authenticate"));
+  EXPECT_TRUE(seen_authorizations().empty());
+
+  // Accepted - the handler runs
+  Web::HTTPClient client2(Net::EndPoint(Net::IPAddress("localhost"), port));
+  EXPECT_EQ(200, get(client2, "Bearer good"));
+  EXPECT_EQ(vector<string>{"Bearer good"}, seen_authorizations());
+
+  MT::Lock lock(mutex);
+  EXPECT_EQ((vector<string>{"Bearer bad", "Bearer good"}), checked);
+}
+
+//--------------------------------------------------------------------------
+// With no auth check function, everything gets to the handler
+TEST_F(HTTPServerTest, TestNoAuthCheckRunsHandler)
+{
+  Web::HTTPClient client(Net::EndPoint(Net::IPAddress("localhost"), port));
+  EXPECT_EQ(200, get(client, "Bearer anything"));
+  EXPECT_EQ(vector<string>{"Bearer anything"}, seen_authorizations());
+}
+
 } // anonymous namespace
 
 int main(int argc, char **argv)

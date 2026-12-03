@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <iostream>
 #include <string>
+#include <functional>
 #include "ot-xml.h"
 #include "ot-misc.h"
 #include "ot-net.h"
@@ -831,10 +832,19 @@ class WebSocketServer
 // passes request messages to subclasses
 class HTTPServer: public SSL::TCPServer
 {
+public:
+  //------------------------------------------------------------------------
+  // Function to check authentication / authorisation of each request
+  // before it is handled - see check_auth() below for the contract
+  using AuthCheck = function<bool(HTTPMessage& request,
+                                  HTTPMessage& response,
+                                  const SSL::ClientDetails& client)>;
+
 private:
   int timeout;    // Socket inactivity timeout
   string version; // Version reported in Server: header
   string cors_origin;  // Pattern for Access-Control-Allow-Origin header
+  AuthCheck auth_check;  // Auth check function for check_auth(), if set
   map<string, string> response_headers;  // Headers to add on responses
   bool websocket_enabled{false};
   size_t compress_min_size{0};  // Minimum body size to compress, 0 = off
@@ -866,10 +876,12 @@ protected:
   // Can modify the request - e.g. by adding headers from a JWT
   // client.authorization holds this request's raw Authorization header
   // (empty if none), any scheme, for the subclass to check itself
-  virtual bool check_auth(HTTPMessage& /*request*/,
-                          HTTPMessage& /*response*/,
-                          const SSL::ClientDetails& /*client*/)
-  { return true; }
+  // By default calls the function set with set_auth_check(), if any,
+  // else allows everything
+  virtual bool check_auth(HTTPMessage& request,
+                          HTTPMessage& response,
+                          const SSL::ClientDetails& client)
+  { return auth_check ? auth_check(request, response, client) : true; }
 
   //------------------------------------------------------------------------
   // Abstract interface to handle requests
@@ -955,6 +967,14 @@ public:
   {
     cors_origin = pattern;
   }
+
+  //------------------------------------------------------------------------
+  // Set a function to check authentication / authorisation of each request
+  // before it is handled, as check_auth() (which calls it, unless a
+  // subclass overrides that); an empty function clears it
+  // Called on the server's worker threads, so must be thread-safe; set it
+  // before requests arrive
+  void set_auth_check(AuthCheck check) { auth_check = check; }
 
   //------------------------------------------------------------------------
   // Add a header on responses

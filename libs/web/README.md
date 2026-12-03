@@ -428,7 +428,8 @@ cache.forget(Web::URL("https://example.com/old.json"));
 | Method | Description |
 |--------|-------------|
 | `handle_request(req, resp, client, sock, stream)` | Pure virtual: handle HTTP request |
-| `check_auth(req, resp, client)` | Virtual: auth check (default: allow) |
+| `check_auth(req, resp, client)` | Virtual: auth check before each request (default: the `set_auth_check` function, else allow); false skips the handler, 401 unless it set a code |
+| `set_auth_check(function)` | Set the `AuthCheck` function (`bool(req, resp, client)`) the default `check_auth` calls - runs on worker threads, set before serving |
 | `handle_websocket(req, client, sock, stream)` | Virtual: WebSocket handler |
 | `set_cors_origin(pattern)` | Enable CORS |
 | `add_response_header(name, value)` | Add default response header |

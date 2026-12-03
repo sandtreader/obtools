@@ -90,6 +90,34 @@ TEST_F(MessageInterfaceTest, TestPortInUseNotListeningAndLogged)
   EXPECT_NE(string::npos, log.find(strerror(EADDRINUSE))) << log;
 }
 
+//--------------------------------------------------------------------------
+// An auth check function set on the interface applies to its server: a
+// refused request gets a 401
+TEST_F(MessageInterfaceTest, TestAuthCheckAppliesToServer)
+{
+  SOAP::MessageInterface<Context> soap(context, soap_config(11123), broker,
+                                       "test");
+  ASSERT_TRUE(soap.is_listening());
+
+  string seen;
+  soap.set_auth_check([&](Web::HTTPMessage&, Web::HTTPMessage&,
+                          const SSL::ClientDetails& client)
+  {
+    seen = client.authorization;
+    return false;
+  });
+
+  Web::HTTPClient client(Net::EndPoint(Net::IPAddress("localhost"), 11123));
+  Web::HTTPMessage request("POST",
+                           Web::URL("http://localhost:11123/anything"));
+  request.headers.put("authorization", "Bearer refused");
+  request.body = "<x/>";
+  Web::HTTPMessage response;
+  ASSERT_TRUE(client.fetch(request, response));
+  EXPECT_EQ(401, response.code);
+  EXPECT_EQ("Bearer refused", seen);
+}
+
 } // anonymous namespace
 
 int main(int argc, char **argv)

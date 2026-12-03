@@ -676,6 +676,16 @@ public:
   }
 
   //------------------------------------------------------------------------
+  // Set a function to check authentication / authorisation of each request
+  // to the HTTP servers before it is handled - see Web::HTTPServer
+  // set_auth_check() and check_auth()
+  void set_auth_check(Web::HTTPServer::AuthCheck check)
+  {
+    if (http_server) http_server->set_auth_check(check);
+    if (https_server) https_server->set_auth_check(check);
+  }
+
+  //------------------------------------------------------------------------
   // Clean shutdown
   void shutdown()
   {

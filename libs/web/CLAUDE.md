@@ -156,6 +156,10 @@ HTTPServer(int port=80, const string& version="", int backlog=5,
 HTTPServer(SSL::Context *ctx, int port=80, ...);
 
 void set_cors_origin(const string& pattern="*");
+// Auth check run before each request is handled (by default check_auth)
+using AuthCheck = function<bool(HTTPMessage& request, HTTPMessage& response,
+                                const SSL::ClientDetails& client)>;
+void set_auth_check(AuthCheck check);   // empty = none (allow all)
 void add_response_header(const string& name, const string& value);
 void enable_websocket();
 // gzip responses >= min_size if accepted - off by default, don't use with
@@ -179,6 +183,14 @@ connection's `ClientDetails` with `authorization` set to that request's raw
 request on a persistent connection).  ObTools doesn't parse it - the
 subclass checks it (Bearer JWT or any scheme).  `handle_close` gets the
 connection-level details (no `authorization`).
+
+`check_auth` runs before every request (including OPTIONS and WebSocket
+upgrades); the default calls the `set_auth_check` function if set, else
+allows.  Returning false skips the handler: a 401 if the response code was
+left at 200, else the code/headers it set (e.g. `WWW-Authenticate`).  The
+function runs on worker threads, so must be thread-safe - set it before
+requests arrive.  This keeps auth policy (users, tokens, capabilities) in
+the application, e.g. ps-serviced's login tokens.
 
 ## SimpleHTTPServer
 
