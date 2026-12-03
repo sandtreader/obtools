@@ -435,6 +435,10 @@ cache.forget(Web::URL("https://example.com/old.json"));
 | `enable_compression(min_size, level)` | Gzip responses of at least min_size bytes if accepted (off by default; not with progressive) |
 | `add(handler)` / `remove(handler)` | (SimpleHTTPServer) Register URL handlers |
 
+The `client` passed to the request handlers is per request:
+`client.authorization` holds that request's raw `Authorization` header
+(empty if none), any scheme, for the server to check itself (never logged).
+
 ### JWT
 
 | Method | Returns | Description |

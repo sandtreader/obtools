@@ -20,7 +20,7 @@
 | `TCPSocket` | SSL-aware TCP socket (extends `Net::TCPSocket`) |
 | `TCPClient` | SSL-aware TCP client |
 | `TCPServer` | SSL-aware multi-threaded TCP server |
-| `ClientDetails` | Client endpoint + certificate CN + MAC |
+| `ClientDetails` | Client endpoint + certificate CN + MAC (+ HTTP Authorization) |
 
 ## Connection (abstract)
 
@@ -79,9 +79,15 @@ struct ClientDetails {
   Net::EndPoint address;
   string cert_cn;    // CN from client certificate (empty if none)
   string mac;        // local MAC address (empty if unknown)
+  string authorization; // HTTP Authorization header of the current request
+                        // (empty if none) - set per request by
+                        // Web::HTTPServer; never logged
 };
-ostream& operator<<(ostream&, const ClientDetails&);
+ostream& operator<<(ostream&, const ClientDetails&);  // omits authorization
 ```
+
+`authorization` is the raw header value, any scheme (`Bearer ...`,
+`Basic ...`) - ObTools doesn't parse it; the server's handlers check it.
 
 ## File Layout
 

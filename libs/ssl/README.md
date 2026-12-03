@@ -103,9 +103,13 @@ void process(SSL::TCPSocket& s, const SSL::ClientDetails& client) override
   // Local MAC address (empty if unknown)
   string mac = client.mac;
 
-  cout << client << endl;  // stream output
+  cout << client << endl;  // stream output (never includes authorization)
 }
 ```
+
+When used by `Web::HTTPServer`, handlers get a per-request copy with
+`authorization` set to the request's raw `Authorization` header (empty if
+none), for the server to check itself - it is never logged.
 
 ## Architecture
 
@@ -145,7 +149,7 @@ void process(SSL::TCPSocket& s, const SSL::ClientDetails& client) override
 | `TCPSocket` | Inherits `Net::TCPSocket`, overrides `cread`/`cwrite` for SSL, adds `get_peer_cn()` |
 | `TCPClient` | 6 constructor variants with context/endpoint/timeout/local/ttl, `get_server()` |
 | `TCPServer` | `process(TCPSocket&, ClientDetails&)` virtual, `create_client_socket(fd)` |
-| `ClientDetails` | Members: `address`, `cert_cn`, `mac` |
+| `ClientDetails` | Members: `address`, `cert_cn`, `mac`, `authorization` (HTTP only, not logged) |
 
 ## Build
 

@@ -59,6 +59,7 @@ void TCPServer::process(Net::TCPSocket &s, Net::EndPoint client)
 
 //--------------------------------------------------------------------------
 // << operator to write ClientDetails to ostream
+// Note: authorization is deliberately not written - it is a credential
 ostream& operator<<(ostream& s, const ClientDetails& cd)
 {
   s << cd.address;

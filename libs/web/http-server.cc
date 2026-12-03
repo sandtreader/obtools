@@ -64,12 +64,23 @@ void HTTPServer::process(SSL::TCPSocket& s, const SSL::ClientDetails& client)
         return;
       }
 
+      // Per-request copy of the client details, with this request's
+      // Authorization header (if any) for the handlers to check - never
+      // one left over from an earlier request on this connection
+      auto request_client = client;
+      request_client.authorization = request.headers.get("authorization");
+
       // Log request
       log.detail << request.version << " request: " << request.method
                  << " from " << client << " for "
                  << request.url << endl;
       OBTOOLS_LOG_IF_DEBUG(
-        log.debug << request.headers.xml;
+        // Log a copy of the headers with any Authorization values (a
+        // credential) redacted - names are lowercased when read
+        auto headers = request.headers.xml;
+        for(auto auth: headers.get_children("authorization"))
+          auth->content = "[redacted]";
+        log.debug << headers;
         if (request.body.size())
           log.debug << "Body:\n" << request.body << endl;
       )
@@ -154,7 +165,7 @@ void HTTPServer::process(SSL::TCPSocket& s, const SSL::ClientDetails& client)
         response.reason = "OK";
 
         // Check authentication / authorisation
-        if (!check_auth(request, response, client))
+        if (!check_auth(request, response, request_client))
         {
           // If they set it, leave response code alone
           if (response.code == 200)
@@ -193,7 +204,7 @@ void HTTPServer::process(SSL::TCPSocket& s, const SSL::ClientDetails& client)
         {
           try
           {
-            if (!handle_request(request, response, client, s, ss))
+            if (!handle_request(request, response, request_client, s, ss))
             {
               log.error << "Handler failed - sending 500\n";
               error(response, 500, "Server Failure");
@@ -250,13 +261,13 @@ void HTTPServer::process(SSL::TCPSocket& s, const SSL::ClientDetails& client)
       // Do websocket if required
       if (do_websocket)
       {
-        handle_websocket(request, client, s, ss);
+        handle_websocket(request, request_client, s, ss);
       }
       else
       {
         // Allow subclasses to generate progressive data following on, if
         // required
-        generate_progressive(request, response, client, s, ss);
+        generate_progressive(request, response, request_client, s, ss);
       }
     }
     while (persistent);

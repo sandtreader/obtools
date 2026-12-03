@@ -172,6 +172,14 @@ virtual void handle_websocket(...);
 virtual void handle_close(...);
 ```
 
+Each request's `client` (in `check_auth`, `handle_request`,
+`generate_progressive`, `handle_websocket`) is a per-request copy of the
+connection's `ClientDetails` with `authorization` set to that request's raw
+`Authorization` header (empty if none, never left over from an earlier
+request on a persistent connection).  ObTools doesn't parse it - the
+subclass checks it (Bearer JWT or any scheme).  `handle_close` gets the
+connection-level details (no `authorization`).
+
 ## SimpleHTTPServer
 
 ```cpp
@@ -187,6 +195,7 @@ void remove(URLHandler *h);
 URLHandler(const string& url);
 virtual bool handle_request(const HTTPMessage& request, HTTPMessage& response,
                             const SSL::ClientDetails& client) = 0;
+                            // client.authorization = request's Authorization
 struct Exception: public runtime_error { int code; };
 ```
 

@@ -862,8 +862,10 @@ protected:
   // Downcall to check authentication / authorisation
   // Return true if OK, return false and optionally fill in response if not
   // If you return false and response.code is left as 200, the server will
-  // automatically convert it to 403 Forbidden
+  // automatically convert it to 401 Unauthorized
   // Can modify the request - e.g. by adding headers from a JWT
+  // client.authorization holds this request's raw Authorization header
+  // (empty if none), any scheme, for the subclass to check itself
   virtual bool check_auth(HTTPMessage& /*request*/,
                           HTTPMessage& /*response*/,
                           const SSL::ClientDetails& /*client*/)
@@ -876,6 +878,9 @@ protected:
   // response is pre-initialised with 200 OK, no body
   // If the cost of generating a body is not too great, handlers may treat
   // HEAD requests just like GET, and the server will suppress the body
+  // client is per request: client.authorization is this request's
+  // Authorization header, empty if none (also in generate_progressive and
+  // handle_websocket; not in handle_close, which is per connection)
   virtual bool handle_request(const HTTPMessage& request,
                               HTTPMessage& response,
                               const SSL::ClientDetails& client,
@@ -1004,6 +1009,7 @@ public:
   // Return whether handled - fill in response for normal errors, only
   // return false if things are really bad, and we'll return 500
   // response is pre-initialised with 200 OK, no body
+  // client.authorization is this request's Authorization header, if any
   virtual bool handle_request(const HTTPMessage& request,
                               HTTPMessage& response,
                               const SSL::ClientDetails& client) = 0;

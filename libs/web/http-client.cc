@@ -133,7 +133,17 @@ int HTTPClient::do_fetch(HTTPMessage& request, HTTPMessage& response)
   // Add cookies if we have a jar
   if (cookie_jar) cookie_jar->add_cookies_to(request);
 
-  OBTOOLS_LOG_IF_DUMP(request.write(log.dump); log.dump << endl; )
+  OBTOOLS_LOG_IF_DUMP(
+    // Dump a copy with any Authorization values (a credential) redacted -
+    // header names are as put, in any case
+    HTTPMessage dumped(request.method, request.url, request.version);
+    dumped.headers = request.headers;
+    dumped.body = request.body;
+    for(auto e: dumped.headers.xml.children)
+      if (Text::tolower(e->name) == "authorization")
+        e->content = "[redacted]";
+    dumped.write(log.dump); log.dump << endl;
+  )
 
   // Get a socket if we don't already have one
   if (!socket)

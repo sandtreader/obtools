@@ -169,6 +169,9 @@ struct ClientDetails
   Net::EndPoint address;   // IP address/port
   string cert_cn;          // CN from certificate, or empty if not provided
   string mac;              // Local MAC address, empty if not known
+  string authorization;    // HTTP Authorization header of the current
+                           // request, empty if none - set per request by
+                           // Web::HTTPServer; never logged
 
   ClientDetails() {}
   ClientDetails(const Net::EndPoint& _addr, const string& _cn="",
