@@ -165,9 +165,10 @@ public:
   bool started() const;
 
   //------------------------------------------------------------------------
-  // Handle an incoming message POST request
+  // Handle an incoming message POST request from the given client address
   void handle_request(const Web::HTTPMessage& request,
                       Web::HTTPMessage& response,
+                      const Net::EndPoint& source,
                       const string& path,
                       const string& subscriber_id="",
                       bool rsvp=false);
@@ -231,18 +232,20 @@ bool HTTPServer::handle_request(const Web::HTTPMessage& request,
   // Split on command
   if (command == "send")
   {
-    service.handle_request(request, response, mpath_s);
+    service.handle_request(request, response, client.address, mpath_s);
   }
   else if (command == "request")
   {
-    service.handle_request(request, response, mpath_s, "", true);
+    service.handle_request(request, response, client.address, mpath_s, "",
+                           true);
   }
   else if (command == "subscribe" || command == "unsubscribe")
   {
     // Subscriber ID is mandatory
     if (subscriber_id.empty())
       return error(response, 400, "Bad request - no subscriber ID");
-    service.handle_request(request, response, mpath_s, subscriber_id, true);
+    service.handle_request(request, response, client.address, mpath_s,
+                           subscriber_id, true);
   }
   else if (command == "poll")
   {
@@ -300,9 +303,10 @@ bool HTTPServerService::started() const
 }
 
 //--------------------------------------------------------------------------
-// Handle an incoming message POST request
+// Handle an incoming message POST request from the given client address
 void HTTPServerService::handle_request(const Web::HTTPMessage& request,
                                        Web::HTTPMessage& response,
+                                       const Net::EndPoint& source,
                                        const string& path,
                                        const string& subscriber_id,
                                        bool rsvp)
@@ -312,6 +316,9 @@ void HTTPServerService::handle_request(const Web::HTTPMessage& request,
   RoutingMessage rmsg(msg);
   rmsg.path = path;
   rmsg.subscriber_id = subscriber_id;
+
+  // Stamp it with where it came from, replacing any the client gave
+  rmsg.message.set_source(source);
 
   // If RSVP, register into a map based on our source path as above
   // Note this has to be unique per connection

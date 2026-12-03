@@ -174,6 +174,9 @@ bool OTMPServer::dispatch()
       RoutingMessage rmsg(msg);
       rmsg.path = path; // Note not with constructor because this is forward
 
+      // Stamp it with where it came from, replacing any the client gave
+      rmsg.message.set_source(otmp_msg.client.address);
+
       // Send it into the system
       originate(rmsg);
     }

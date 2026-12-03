@@ -120,6 +120,10 @@ bool OTMPClientService::dispatch()
     // Convert to routing message
     RoutingMessage rmsg(msg);
 
+    // Stamp it as from the server at the other end - we don't trust where
+    // that says it came from
+    rmsg.message.set_source(host);
+
     // Send it into the system
     originate(rmsg);
   }

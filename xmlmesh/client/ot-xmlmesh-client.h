@@ -371,9 +371,10 @@ class MessageTransportSubscriber: public Subscriber
                           "xmlns:" + message_handler.ns_prefix,
                           message_handler.ns_url);
 
-    // Create fake SSL client details
-    Net::EndPoint ep;
-    SSL::ClientDetails ssl(ep, "#xmlmesh");  // Fake
+    // Create client details: the '#xmlmesh' user, at the address the
+    // message entered the mesh from, stamped by the server - or none if
+    // not stamped (old server), which matches no address rule
+    SSL::ClientDetails ssl(msg.get_source(), "#xmlmesh");
 
     // Get handler to deal with message
     try

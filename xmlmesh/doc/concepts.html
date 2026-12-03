@@ -89,6 +89,19 @@ correlation of responses with requests, and an optional <em>RVSP</em> flag to in
 <em>reference</em>, which refers to the ID of the message they are
 responding to.</P>
 
+<H3>Source</H3>
+<P>The XMLMesh server stamps every message entering the mesh with its
+<em>source</em> - the address and port of the client connection it came
+from, as <SPAN class=code>x:source="10.1.2.3:51234"</SPAN> on the
+<SPAN class=code>x:routing</SPAN> header - at its OTMP and HTTP
+entrances.  Any source the client gave is replaced, so it can't be
+forged.  Messages received from another server over a mesh link
+(<SPAN class=code>otmp-client</SPAN>) are stamped with that server's
+address, not trusted as local.  The rest of the message text is passed on
+as it is.  Receivers can use the source for access control - the C++
+message transport gives it to handlers as the client address, with the
+user '#xmlmesh'.  Messages from an older server have no source.</P>
+
 <H3>Examples</H3>
 <P>Here are some basic XMLMesh messages:</P>
 <PRE class=xml>

@@ -139,6 +139,20 @@ public:
   string get_ref() const;
 
   //------------------------------------------------------------------------
+  // Set the source of a message - the address of the client it entered
+  // the mesh from - as x:source="<host>:<port>" in the routing header,
+  // replacing any already there, so a client can't forge it.  Set by the
+  // server at its entrances.  The rest of the message text is kept as it
+  // is, unless its form prevents that, when it is regenerated from the
+  // parsed XML.  Does nothing if the message has no routing header
+  void set_source(const Net::EndPoint& source);
+
+  //------------------------------------------------------------------------
+  // Get source of a message (see set_source()), or EndPoint() if none or
+  // not a valid dotted-quad host:port
+  Net::EndPoint get_source() const;
+
+  //------------------------------------------------------------------------
   // Destructor - kills xml data if not detached
   ~Message();
 };
