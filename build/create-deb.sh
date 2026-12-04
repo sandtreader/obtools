@@ -41,9 +41,12 @@ mkdir -p $TMPDIR
 # (tup sandbox prevents cp -R and directory listing)
 for debfile in $DEBIAN_FILES; do
   while IFS= read -r line; do
-    case "$line" in \#!*|"") continue ;; esac
+    case "$line" in \#*|"") continue ;; esac
     src=$(echo "$line" | awk '{print $1}')
     [ -z "$src" ] && continue
+    # Absolute paths are never package sources - they are logrotate stanzas,
+    # maintainer script commands and the like, and may not even be readable
+    case "$src" in /*) continue ;; esac
     if [ -f "$src" ]; then
       mkdir -p "$TMPDIR/$(dirname "$src")"
       cp "$src" "$TMPDIR/$src"
