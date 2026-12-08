@@ -67,7 +67,10 @@ public:
 
 //--------------------------------------------------------------------------
 // Restart a dead or non-existent socket
-// Note:  Ensure this is called only in one thread (the receive thread)
+// Note:  Ensure this is called only in one thread (the receive thread) -
+// it reads the socket without the mutex, so the socket must never be
+// replaced from under it.  The send thread shuts the socket down instead,
+// to wake the receive thread to restart it
 bool Client::restart_socket(Log::Streams& log)
 {
   // Lock the mutex while we try to restart
@@ -83,6 +86,9 @@ bool Client::restart_socket(Log::Streams& log)
     // delete
     SSL::TCPSocket *dead_socket = socket;
     socket = 0;
+
+    // Shut it down first - close() alone doesn't wake anything blocked on it
+    dead_socket->shutdown();
     delete dead_socket;
   }
 
@@ -232,42 +238,44 @@ bool Client::send_messages(Log::Streams& log)
   OBTOOLS_LOG_IF_DUMP(Misc::Dumper dumper(log.dump);
                       dumper.dump(msg.data);)
 
-  try // Handle SocketErrors
   {
     // Lock the mutex while we use the socket - the receive thread's restart
     // might jump in here and kill it under us, otherwise
     MT::Lock lock(mutex);
 
-    // Write chunk header
-    socket->write_nbo_int(msg.tag);
-    socket->write_nbo_int(msg.data.size());
-    socket->write_nbo_int(msg.flags); // Flags
-
-    // Write data
-    socket->write(msg.data);
-  }
-  catch (const Net::SocketError& se)
-  {
-    if (alive)
+    try // Handle SocketErrors
     {
+      // Write chunk header
+      socket->write_nbo_int(msg.tag);
+      socket->write_nbo_int(msg.data.size());
+      socket->write_nbo_int(msg.flags); // Flags
+
+      // Write data
+      socket->write(msg.data);
+      return true;
+    }
+    catch (const Net::SocketError& se)
+    {
+      if (!alive) return false;
+
       log.error << name << " (send): " << se << endl;
 
-      // Sleep, checking for shutdown
-      for(int i=0; alive && i<100*RESTART_SOCKET_SLEEP_TIME; i++)
-        this_thread::sleep_for(chrono::milliseconds{10});
-
-      // Try to restart socket if not shut down
-      if (alive)
-      {
-        log.summary << name << " (send): Attempting to restart socket\n";
-        return restart_socket(log);
-      }
+      // Don't restart the socket here - the receive thread may be blocked
+      // reading it, and wouldn't be woken by it being closed.  Shut it down
+      // instead (still holding the mutex, so it's the one we failed on) so
+      // the receive thread fails and restarts it
+      log.summary << name
+                  << " (send): Shutting down socket for receive thread to "
+                  << "restart\n";
+      socket->shutdown();
     }
-
-    return false;
   }
 
-  return true;
+  // Sleep, checking for shutdown, to let the receive thread restart it
+  for(int i=0; alive && i<100*RESTART_SOCKET_SLEEP_TIME; i++)
+    this_thread::sleep_for(chrono::milliseconds{10});
+
+  return false;
 }
 
 //==========================================================================
